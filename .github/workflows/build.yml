@@ -80,6 +80,17 @@ jobs:
           name: ${{ env.IPA_NAME }}
           path: ${{ env.IPA_NAME }}.ipa
 
+      # Гілка rpk-install: кожна збірка — публічний pre-release, щоб IPA можна було забрати без входу
+      - name: Pre-release for rpk-install
+        if: github.event_name == 'push' && github.ref == 'refs/heads/rpk-install'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "rpk-$BUILD_NUM" "$IPA_NAME.ipa" --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "BandFace + rpk $BUILD_NUM" \
+            --notes "Unsigned IPA with .rpk app install"
+
       # Коміт з позначкою [draft]: непідписаний IPA лягає в ЧЕРНЕТКУ релізу (не видна без входу),
       # щоб його можна було забрати й підписати власним сертифікатом
       - name: Draft release with IPA
