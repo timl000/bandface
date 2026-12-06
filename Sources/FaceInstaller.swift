@@ -57,6 +57,47 @@ final class FaceInstaller {
             : String(localized: "Циферблат встановлено й активовано")
     }
 
+    /// Встановлює сторонній застосунок (.rpk). Повертає текст для користувача.
+    func installApp(_ app: QuickAppFile, authKey: [UInt8],
+                    progress: @escaping (Double, String) -> Void) async throws -> String {
+        progress(0, String(localized: "Відкриття сесії…"))
+        let ble = self.ble
+        ble.addLog("Застосунок \(app.packageName) (\(app.size / 1024) КБ)")
+        do {
+            try await run(authKey: authKey) { faceInstaller, session, key in
+                var installer = QuickAppInstaller()
+                installer.phoneInfo = faceInstaller.phoneInfo
+                installer.commandsAfterAuth = faceInstaller.commandsAfterAuth
+                try await installer.install(app, authKey: key, session: session) { phase in
+                    DispatchQueue.main.async {
+                        switch phase {
+                        case .connecting: progress(0, "Відкриття сесії…")
+                        case .authenticating: progress(0, "Автентифікація…")
+                        case .requestingInstall: progress(0, "Запит на встановлення застосунку…")
+                        case .uploading(let sent, let total):
+                            if sent == 0 { ble.addLog("Передача застосунку (частин: \(total))…") }
+                            if total > 0 { progress(Double(sent) / Double(total), "Передача \(sent)/\(total)") }
+                        case .waitingResult: progress(1, "Браслет встановлює…")
+                        case .done: break
+                        }
+                    }
+                }
+            }
+        } catch BandError.timeout {
+            throw InstallFailure(errorDescription: "Пристрій не відповів на встановлення застосунку. Схоже, ця прошивка не підтримує сторонні застосунки")
+        } catch BandError.installRejected(let status) {
+            let why = ["готово", "пристрій зайнятий", "такий застосунок уже є", "мало місця", "низький заряд",
+                       "новіша версія вже встановлена", "операція не підтримується", "забагато застосунків"]
+            let text = Int(status) < why.count ? why[Int(status)] : "статус \(status)"
+            throw InstallFailure(errorDescription: "Пристрій відхилив застосунок: \(text)")
+        } catch BandError.installAborted(let code) {
+            throw InstallFailure(errorDescription: code == 2
+                ? "Пристрій не прийняв підпис застосунку (код 2)"
+                : "Пристрій не зміг встановити застосунок (код \(code))")
+        }
+        return "Застосунок \(app.packageName) встановлено"
+    }
+
     /// Сесія з параметрами Mi Fitness; підписує обробники даних і розриву з'єднання.
     private func makeSession() -> BandSession {
         let ble = self.ble

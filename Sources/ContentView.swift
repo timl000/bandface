@@ -829,6 +829,10 @@ struct ContentView: View {
         case .success(let url):
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            if url.pathExtension.lowercased() == "rpk" {
+                installApp(from: url)
+                return
+            }
             do {
                 let data = try Data(contentsOf: url)
                 let parsed = try FaceFile(data: data)
@@ -966,6 +970,40 @@ struct ContentView: View {
             }
             busy = false
             installingID = nil
+        }
+    }
+
+    /// Сторонній застосунок Vela (.rpk): одразу встановлюємо на браслет.
+    @MainActor
+    private func installApp(from url: URL) {
+        let app: QuickAppFile
+        do {
+            app = try QuickAppFile(data: [UInt8](try Data(contentsOf: url)), fileName: url.lastPathComponent)
+        } catch {
+            show("Некоректний .rpk: \(error.localizedDescription)", error: true)
+            return
+        }
+        guard let key = Hex.decode(authKey), key.count == 16 else {
+            show(BandError.invalidAuthKey.localizedDescription, error: true)
+            return
+        }
+        busy = true
+        progress = 0
+        progressText = "Старт…"
+        message = nil
+        Task { @MainActor in
+            do {
+                let text = try await FaceInstaller(ble: ble).installApp(app, authKey: key) { value, text in
+                    progress = value
+                    progressText = text
+                }
+                ble.addLog("Готово: \(text)")
+                show(text, error: false)
+            } catch {
+                ble.addLog("Помилка: \(error.localizedDescription)")
+                show(error.localizedDescription, error: true)
+            }
+            busy = false
         }
     }
 

@@ -322,6 +322,7 @@ public actor BandSession {
         log("file: sending \(parts.count) parts")
         unackedFileFrames.removeAll()
         unsolicitedSeen.removeAll()
+        lastUnsolicited.removeAll()
         installStatus = nil
         for (index, part) in parts.enumerated() {
             try Task.checkCancellation()
@@ -464,6 +465,7 @@ public actor BandSession {
             return
         }
         unsolicitedSeen.insert(command.name)
+        lastUnsolicited[command.name] = command
         if command.type == Command.Kind.watchface && command.subtype == 5 {
             installStatus = command.root.varint(at: [6, 7, 2])
             log("install status \(installStatus.map { "\($0)" } ?? "?")")
@@ -486,6 +488,9 @@ public actor BandSession {
         }
         return result != nil
     }
+
+    /// Остання команда браслета кожного «тип/підтип», якої ніхто не чекав (наприклад, 20/2 — результат встановлення застосунку).
+    public private(set) var lastUnsolicited: [String: Command] = [:]
 
     private var eventWaiters: [UUID: (name: String, continuation: CheckedContinuation<Command?, Never>)] = [:]
 
