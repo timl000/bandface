@@ -1,0 +1,276 @@
+Ось проєкт:
+
+=== app.ux ===
+```ux
+<script>
+export default {}
+</script>
+```
+
+=== src/common/bird-down.png (base64) ===
+```
+iVBORw0KGgoAAAANSUhEUgAAACQAAAAYCAYAAACSuF9OAAAAaElEQVR4nO2VQQrAMAgEY+n/v2yu6WHBJQhTcG4BxWVEstYwDL2E25CZaQ2IsGY8Xpx+cIGkTnc19mCxSpwhXKCPtsqaTtWqvlKj6nGGcIGiol3R0YszhAv0ng/337lBXSLOEC7Q8Ds20k4kHWBAOZoAAAAASUVORK5CYII=
+```
+=== src/common/bird-up.png (base64) ===
+```
+iVBORw0KGgoAAAANSUhEUgAAACQAAAAYCAYAAACSuF9OAAAAeklEQVR4nO2VQQrAMAgEs/3/n82lh3gwKEEyhe41GIddVJmZjVeSNC5oZXhuAOyEA9Jql3toji/qi3MIB+Ri6Y4v8z/OIRxQGEVkrysOojypxTmEA0pNTyaCVLPEtOIcwgGVF141vupSxTmEAzq6UR23D+cQDujX5zQBPkYsHCLIMJgAAAAASUVORK5CYII=
+```
+=== manifest.json ===
+```json
+{
+  "package": "ua.tim.stryzh",
+  "name": "Стриж",
+  "versionName": "1.0.0",
+  "versionCode": 1,
+  "minPlatformVersion": 1000,
+  "icon": "/common/logo.png",
+  "deviceTypeList": ["watch"],
+  "features": [
+    { "name": "system.storage" },
+    { "name": "system.vibrator" },
+    { "name": "system.brightness" }
+  ],
+  "config": { "logLevel": "warn", "designWidth": 212 },
+  "router": {
+    "entry": "pages/index",
+    "pages": { "pages/index": { "component": "index" } }
+  },
+  "display": { "backgroundColor": "#000000" }
+}
+```
+
+=== pages/index/index.ux ===
+```ux
+<template>
+  <div class="page" ontouchstart="tap">
+    <!-- труби -->
+    <div for="{{ pipes }}" class="pipe" style="left: {{ $item.x }}px; top: 0px; height: {{ $item.top }}px;"></div>
+    <div for="{{ pipes }}" class="pipe" style="left: {{ $item.x }}px; top: {{ $item.top + gap }}px; height: {{ floor - $item.top - gap }}px;"></div>
+    <!-- земля -->
+    <div class="ground"></div>
+    <!-- стриж -->
+    <image class="bird" src="{{ wing ? '/common/bird-up.png' : '/common/bird-down.png' }}" style="top: {{ y }}px;"></image>
+    <!-- рахунок -->
+    <text class="score">{{ score }}</text>
+
+    <div class="overlay" if="{{ state !== 'play' }}">
+      <text class="title">{{ state === 'ready' ? 'СТРИЖ' : 'БАЦ!' }}</text>
+      <text class="info" if="{{ state === 'over' }}">рахунок {{ score }}</text>
+      <text class="info">рекорд {{ best }}</text>
+      <text class="hint">тапни, щоб летіти</text>
+    </div>
+  </div>
+</template>
+
+<style>
+.page {
+  width: 212px;
+  height: 520px;
+  background-color: #000000;
+}
+.pipe {
+  position: absolute;
+  width: 40px;
+  background-color: #000000;
+  border-width: 3px;
+  border-color: #ffffff;
+}
+.ground {
+  position: absolute;
+  left: 0px;
+  top: 470px;
+  width: 212px;
+  height: 3px;
+  background-color: #777777;
+}
+.bird {
+  position: absolute;
+  left: 50px;
+  width: 36px;
+  height: 24px;
+}
+.score {
+  position: absolute;
+  left: 0px;
+  top: 30px;
+  width: 212px;
+  text-align: center;
+  font-size: 44px;
+  font-weight: bold;
+  color: #ffffff;
+}
+.overlay {
+  position: absolute;
+  left: 16px;
+  top: 150px;
+  width: 180px;
+  height: 200px;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  background-color: #000000;
+  border-width: 3px;
+  border-color: #ffffff;
+}
+.title {
+  font-size: 36px;
+  font-weight: bold;
+  color: #ffffff;
+  margin-bottom: 12px;
+}
+.info {
+  font-size: 22px;
+  color: #bbbbbb;
+}
+.hint {
+  font-size: 18px;
+  color: #777777;
+  margin-top: 16px;
+}
+</style>
+
+<script>
+import storage from '@system.storage'
+import vibrator from '@system.vibrator'
+import brightness from '@system.brightness'
+
+var TICK = 40          // мс на кадр (25 к/с)
+var GRAVITY = 0.9
+var FLAP = -8.5
+var SPEED = 3
+var PIPE_W = 40
+var SPACING = 150      // відстань між трубами
+var BIRD_X = 50, BIRD_W = 36, BIRD_H = 24
+var timer = null
+var vy = 0
+var frame = 0
+
+function rnd(a, b) { return a + Math.floor(Math.random() * (b - a)) }
+
+export default {
+  private: {
+    y: 220,
+    wing: true,
+    pipes: [],
+    gap: 150,
+    floor: 470,
+    score: 0,
+    best: 0,
+    state: 'ready'
+  },
+
+  onInit() {
+    var self = this
+    storage.get({
+      key: 'best',
+      default: '0',
+      success: function (v) { self.best = parseInt(v) || 0 }
+    })
+  },
+
+  onShow() {
+    brightness.setKeepScreenOn({ keepScreenOn: true })
+  },
+
+  onHide() {
+    this.stop()
+    brightness.setKeepScreenOn({ keepScreenOn: false })
+  },
+
+  onDestroy() {
+    this.stop()
+  },
+
+  reset() {
+    this.y = 220
+    vy = 0
+    this.score = 0
+    this.pipes = [
+      { x: 240, top: rnd(60, 260), passed: false },
+      { x: 240 + SPACING + PIPE_W, top: rnd(60, 260), passed: false }
+    ]
+  },
+
+  tap() {
+    if (this.state === 'play') {
+      vy = FLAP
+      return
+    }
+    // невелика пауза після падіння, щоб випадково не перезапустити
+    if (this.state === 'over' && Date.now() - this.overAt < 600) return
+    this.reset()
+    this.state = 'play'
+    vy = FLAP
+    this.start()
+  },
+
+  start() {
+    var self = this
+    this.stop()
+    timer = setInterval(function () { self.step() }, TICK)
+  },
+
+  stop() {
+    if (timer) { clearInterval(timer); timer = null }
+  },
+
+  step() {
+    frame++
+    vy += GRAVITY
+    if (vy > 12) vy = 12
+    var y = this.y + vy
+    if (y < -10) { y = -10; vy = 0 }
+    this.y = y
+    if (frame % 4 === 0) this.wing = !this.wing
+
+    var pipes = this.pipes
+    var maxX = 0
+    for (var i = 0; i < pipes.length; i++) {
+      if (pipes[i].x > maxX) maxX = pipes[i].x
+    }
+    var next = []
+    for (var j = 0; j < pipes.length; j++) {
+      var p = pipes[j]
+      var x = p.x - SPEED
+      var passed = p.passed
+      if (!passed && x + PIPE_W < BIRD_X) {
+        passed = true
+        this.score++
+      }
+      if (x + PIPE_W < 0) {
+        x = maxX + SPACING + PIPE_W - SPEED
+        next.push({ x: x, top: rnd(60, 260), passed: false })
+      } else {
+        next.push({ x: x, top: p.top, passed: passed })
+      }
+      // зіткнення (трохи прощаємо краї спрайта)
+      if (x < BIRD_X + BIRD_W - 6 && x + PIPE_W > BIRD_X + 6) {
+        if (y + 4 < p.top || y + BIRD_H - 4 > p.top + this.gap) {
+          this.pipes = next
+          return this.die()
+        }
+      }
+    }
+    this.pipes = next
+
+    if (y + BIRD_H >= this.floor) {
+      this.y = this.floor - BIRD_H
+      this.die()
+    }
+  },
+
+  die() {
+    this.stop()
+    this.state = 'over'
+    this.overAt = Date.now()
+    vibrator.vibrate({ mode: 'short' })
+    if (this.score > this.best) {
+      this.best = this.score
+      storage.set({ key: 'best', value: String(this.best) })
+    }
+  }
+}
+</script>
+```
+
+Готово! Насолоджуйся.
