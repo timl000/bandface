@@ -36,6 +36,44 @@ public extension Command {
 
     /// 20/0 — список встановлених застосунків.
     static func appListRequest() -> [UInt8] { build(Kind.thirdpartyApp, 0) }
+
+    /// 20/3 — видалити застосунок: 22.5 = { 1: пакет, 2: відбиток }.
+    static func appRemoveRequest(package: String, fingerprint: [UInt8]) -> [UInt8] {
+        build(Kind.thirdpartyApp, 3) { w in
+            w.message(22) { t in
+                t.message(5) { m in
+                    m.string(1, package)
+                    m.bytes(2, fingerprint)
+                }
+            }
+        }
+    }
+}
+
+/// Застосунок на браслеті (AppItem: 1 пакет, 2 відбиток, 3 версія, 4 чи можна видалити, 5 назва).
+public struct BandApp: Sendable, Equatable, Identifiable {
+    public let packageName: String
+    public let fingerprint: [UInt8]
+    public let versionCode: UInt64
+    public let canRemove: Bool
+    public let name: String
+
+    public var id: String { packageName }
+
+    init?(message m: ProtoMessage) {
+        guard let pkg = m.string(1), !pkg.isEmpty else { return nil }
+        packageName = pkg
+        fingerprint = m.bytes(2) ?? []
+        versionCode = m.varint(3) ?? 0
+        canRemove = m.bool(4) ?? true
+        let n = m.string(5) ?? ""
+        name = n.isEmpty ? pkg : n
+    }
+
+    /// Відповідь 20/0: 22.1 = { repeated 1: AppItem }.
+    static func list(from command: Command) -> [BandApp] {
+        command.root.message(at: [22, 1])?.messages(1).compactMap(BandApp.init(message:)) ?? []
+    }
 }
 
 /// Файл .rpk: zip з manifest.json, звідки береться назва пакета.
@@ -131,6 +169,12 @@ enum Zip {
     }
 }
 
+extension BandSession {
+    func installedApps(timeout: Duration = .seconds(8)) async throws -> [BandApp] {
+        BandApp.list(from: try await command(Command.appListRequest(), timeout: timeout))
+    }
+}
+
 public enum AppInstallPhase: Sendable, Equatable {
     case connecting
     case authenticating
@@ -207,6 +251,46 @@ public struct QuickAppInstaller: Sendable {
         } catch {
             await session.close()
             throw error
+        }
+    }
+}
+
+extension QuickAppInstaller {
+    /// Відкрити сесію, автентифікуватися, виконати дію і завжди закрити сесію.
+    private func withSession<T>(authKey: [UInt8], session: BandSession,
+                                _ body: () async throws -> T) async throws -> T {
+        try await session.open()
+        do {
+            try await session.authenticate(authKey: authKey, phoneModel: phoneModel, region: region, phoneInfo: phoneInfo)
+            for cmd in commandsAfterAuth {
+                _ = try? await session.command(cmd, timeout: .seconds(3))
+            }
+            try await Task.sleep(for: pauseAfterAuth)
+            let result = try await body()
+            await session.close()
+            return result
+        } catch {
+            await session.close()
+            throw error
+        }
+    }
+
+    /// Сторонні застосунки, встановлені на браслеті (20/0).
+    public func listApps(authKey: [UInt8], session: BandSession) async throws -> [BandApp] {
+        try await withSession(authKey: authKey, session: session) {
+            try await session.installedApps(timeout: prepareTimeout)
+        }
+    }
+
+    /// Видаляє застосунок (20/3) і повертає оновлений список.
+    /// Браслет на видалення може не відповідати, тож результат перевіряємо повторним списком.
+    public func removeApp(_ app: BandApp, authKey: [UInt8], session: BandSession) async throws -> [BandApp] {
+        try await withSession(authKey: authKey, session: session) {
+            _ = try? await session.command(
+                Command.appRemoveRequest(package: app.packageName, fingerprint: app.fingerprint),
+                timeout: .seconds(3))
+            try await Task.sleep(for: .milliseconds(700))
+            return try await session.installedApps(timeout: prepareTimeout)
         }
     }
 }

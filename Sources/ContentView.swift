@@ -5,7 +5,7 @@ import BandFaceKit
 
 struct ContentView: View {
     enum Tab: Hashable { case faces, store, editor, settings }
-    enum SettingsRoute: Hashable { case key, log }
+    enum SettingsRoute: Hashable { case key, log, apps }
 
     @EnvironmentObject var ble: BLEManager
 
@@ -250,6 +250,9 @@ struct ContentView: View {
                                 .font(.title3)
                         }
                     }
+                    NavigationLink(value: SettingsRoute.apps) {
+                        SettingsLabel("Застосунки", tile: .apps)
+                    }
                     NavigationLink(value: SettingsRoute.log) {
                         SettingsLabel("Журнал", tile: .log)
                     }
@@ -296,6 +299,8 @@ struct ContentView: View {
                     Form { authSection }
                         .navigationTitle("Ключ")
                         .navigationBarTitleDisplayMode(.inline)
+                case .apps:
+                    AppsView(authKey: authKey)
                 case .log:
                     Form {
                         logSection
@@ -1154,7 +1159,7 @@ private extension Text {
 /// Профіль градієнта виміряно з прикладу: світлий довше тримається вгорі, темніє ближче до низу.
 /// Кольори однакові для світлої й темної теми; масиви створюються один раз.
 enum SettingsTile {
-    case key, log, theme, language, version
+    case key, log, theme, language, version, apps
 
     private static func rgb(_ hex: UInt32) -> Color {
         Color(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
@@ -1164,6 +1169,7 @@ enum SettingsTile {
     private static let themeColors = [rgb(0xFCBB30), rgb(0xF9AB2C), rgb(0xF89004)]   // яскравіший помаранчевий (насиченість +25%)
     private static let languageColors = [rgb(0xC777EF), rgb(0xC473EC), rgb(0xB756E8)]
     private static let versionColors = [rgb(0x9D9DA0), rgb(0x9A9A9C), rgb(0x89898C)]
+    private static let appsColors = [rgb(0xFF5E57), rgb(0xFF544D), rgb(0xF03B33)]
 
     var colors: [Color] {
         switch self {
@@ -1172,6 +1178,7 @@ enum SettingsTile {
         case .theme: return Self.themeColors
         case .language: return Self.languageColors
         case .version: return Self.versionColors
+        case .apps: return Self.appsColors
         }
     }
 
@@ -1183,6 +1190,10 @@ enum SettingsTile {
         case .theme: ThemeGlyph().frame(width: 20, height: 20)
         case .language: GlobeGlyph().frame(width: 20, height: 20)
         case .version: InfoGlyph().frame(width: 20, height: 20)
+        case .apps:
+            Image(systemName: "square.grid.2x2.fill")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white)
         }
     }
 }

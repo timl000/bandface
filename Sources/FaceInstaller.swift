@@ -98,6 +98,28 @@ final class FaceInstaller {
         return "Застосунок \(app.packageName) встановлено"
     }
 
+    /// Сторонні застосунки на браслеті.
+    func listApps(authKey: [UInt8]) async throws -> [BandApp] {
+        try await run(authKey: authKey) { face, session, key in
+            try await Self.appInstaller(face).listApps(authKey: key, session: session)
+        }
+    }
+
+    /// Видаляє застосунок; повертає оновлений список.
+    func removeApp(_ app: BandApp, authKey: [UInt8]) async throws -> [BandApp] {
+        ble.addLog("Видалення застосунку \(app.packageName)")
+        return try await run(authKey: authKey) { face, session, key in
+            try await Self.appInstaller(face).removeApp(app, authKey: key, session: session)
+        }
+    }
+
+    private static func appInstaller(_ face: WatchfaceInstaller) -> QuickAppInstaller {
+        var installer = QuickAppInstaller()
+        installer.phoneInfo = face.phoneInfo
+        installer.commandsAfterAuth = face.commandsAfterAuth
+        return installer
+    }
+
     /// Сесія з параметрами Mi Fitness; підписує обробники даних і розриву з'єднання.
     private func makeSession() -> BandSession {
         let ble = self.ble
