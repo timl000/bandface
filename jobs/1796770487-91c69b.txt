@@ -1,0 +1,479 @@
+=== manifest.json ===
+{
+  "package": "ua.my.tiltracer",
+  "name": "Тілт Гонка",
+  "versionName": "1.0.0",
+  "versionCode": 1,
+  "minPlatformVersion": 1000,
+  "icon": "/common/logo.png",
+  "deviceTypeList": ["watch"],
+  "features": [
+    { "name": "system.sensor" },
+    { "name": "system.storage" },
+    { "name": "system.vibrator" },
+    { "name": "system.brightness" }
+  ],
+  "config": { "designWidth": 212 },
+  "router": {
+    "entry": "pages/index",
+    "pages": {
+      "pages/index": { "component": "index" }
+    }
+  }
+}
+
+=== app.ux ===
+<script>
+export default {
+  onCreate() {},
+  onDestroy() {}
+}
+</script>
+
+=== pages/index/index.ux ===
+<template>
+  <stack class="root" ontouchstart="tStart" ontouchmove="tMove" ontouchend="tEnd">
+
+    <div class="abs road" style="left: 0px; top: 0px; width: 212px; height: 520px;"></div>
+    <div class="abs edge" style="left: {{e1.l}}px; top: {{e1.t}}px; width: {{e1.w}}px; height: {{e1.h}}px;"></div>
+    <div class="abs edge" style="left: {{e2.l}}px; top: {{e2.t}}px; width: {{e2.w}}px; height: {{e2.h}}px;"></div>
+
+    <div for="{{dashes}}" class="abs dash" style="left: {{$item.l}}px; top: {{$item.t}}px; width: {{$item.w}}px; height: {{$item.h}}px;"></div>
+
+    <div for="{{coinsArr}}" class="abs coin" style="left: {{$item.l}}px; top: {{$item.t}}px; width: {{$item.w}}px; height: {{$item.h}}px;"></div>
+
+    <stack for="{{obs}}" class="abs" style="left: {{$item.l}}px; top: {{$item.t}}px; width: {{$item.w}}px; height: {{$item.h}}px;">
+      <div class="abs car" style="left: 0px; top: 0px; width: {{$item.w}}px; height: {{$item.h}}px; background-color: {{$item.c}};"></div>
+      <div class="abs win" style="left: {{w1.l}}px; top: {{w1.t}}px; width: {{w1.w}}px; height: {{w1.h}}px;"></div>
+      <div class="abs win2" style="left: {{w2.l}}px; top: {{w2.t}}px; width: {{w2.w}}px; height: {{w2.h}}px;"></div>
+    </stack>
+
+    <stack class="abs" style="left: {{player.l}}px; top: {{player.t}}px; width: {{player.w}}px; height: {{player.h}}px;">
+      <div class="abs car" style="left: 0px; top: 0px; width: {{player.w}}px; height: {{player.h}}px; background-color: #0a84ff;"></div>
+      <div class="abs win" style="left: {{w1.l}}px; top: {{w1.t}}px; width: {{w1.w}}px; height: {{w1.h}}px;"></div>
+      <div class="abs win2" style="left: {{w2.l}}px; top: {{w2.t}}px; width: {{w2.w}}px; height: {{w2.h}}px;"></div>
+    </stack>
+
+    <text class="htxt small {{rot}}" style="left: {{tScore.l}}px; top: {{tScore.t}}px; width: 160px; height: 30px;">{{score}}</text>
+    <text class="htxt small {{rot}}" style="left: {{tBest.l}}px; top: {{tBest.t}}px; width: 160px; height: 30px;">★ {{best}}</text>
+
+    <div if="{{mode==='count'}}" class="abs dim" style="left: 0px; top: 0px; width: 212px; height: 520px;"></div>
+    <text if="{{mode==='count'}}" class="htxt big {{rot}}" style="left: {{tCount.l}}px; top: {{tCount.t}}px; width: 120px; height: 80px;">{{count}}</text>
+    <text if="{{mode==='count'}}" class="htxt small {{rot}}" style="left: {{tHint.l}}px; top: {{tHint.t}}px; width: 300px; height: 36px;">тримай рівно</text>
+
+    <div if="{{mode==='over'}}" class="abs dim" style="left: 0px; top: 0px; width: 212px; height: 520px;"></div>
+    <div if="{{mode==='over'}}" class="abs zone1" style="left: {{zAgain.l}}px; top: {{zAgain.t}}px; width: {{zAgain.w}}px; height: {{zAgain.h}}px;" onclick="again"></div>
+    <div if="{{mode==='over'}}" class="abs zone2" style="left: {{zMenu.l}}px; top: {{zMenu.t}}px; width: {{zMenu.w}}px; height: {{zMenu.h}}px;" onclick="toMenu"></div>
+    <text if="{{mode==='over'}}" class="htxt mid {{rot}}" style="left: {{tTitle.l}}px; top: {{tTitle.t}}px; width: 240px; height: 50px;" onclick="again">АВАРІЯ!</text>
+    <text if="{{mode==='over'}}" class="htxt small {{rot}}" style="left: {{tRes.l}}px; top: {{tRes.t}}px; width: 240px; height: 36px;" onclick="again">Рахунок: {{score}}</text>
+    <text if="{{mode==='over'}}" class="htxt small {{rot}}" style="left: {{tRec.l}}px; top: {{tRec.t}}px; width: 240px; height: 36px;" onclick="again">Рекорд: {{best}}</text>
+    <text if="{{mode==='over'}}" class="htxt small {{rot}}" style="left: {{tAgain.l}}px; top: {{tAgain.t}}px; width: 200px; height: 36px;" onclick="again">ЩЕ РАЗ</text>
+    <text if="{{mode==='over'}}" class="htxt small {{rot}}" style="left: {{tMenu.l}}px; top: {{tMenu.t}}px; width: 200px; height: 36px;" onclick="toMenu">МЕНЮ</text>
+
+    <div if="{{mode==='menu'}}" class="abs menu">
+      <text class="mtitle">ТІЛТ</text>
+      <text class="mtitle2">ГОНКА</text>
+      <text class="mtext">Рекорд: {{best}}</text>
+      <text class="mhint">1. Зніми браслет</text>
+      <text class="mhint">2. Поверни горизонтально</text>
+      <text class="mhint">3. Нахиляй як кермо</text>
+      <text class="mhint">або веди пальцем</text>
+      <input type="button" class="btn" value="СТАРТ" onclick="start" />
+      <input type="button" class="btn2" value="{{orient===0 ? 'Верх екрана: ←' : 'Верх екрана: →'}}" onclick="toggleOrient" />
+      <input type="button" class="btn2" value="{{invert ? 'Інверсія: так' : 'Інверсія: ні'}}" onclick="toggleInv" />
+      <text class="msens">{{sensorOk ? 'датчик нахилу: ок' : 'датчик: чекаю…'}}</text>
+    </div>
+
+  </stack>
+</template>
+
+<style>
+.root { width: 212px; height: 520px; background-color: #000000; }
+.abs { position: absolute; }
+.road { background-color: #2b2b2b; }
+.edge { background-color: #ffd60a; }
+.dash { background-color: #d8d8d8; }
+.coin { background-color: #ffd60a; border-radius: 7px; }
+.car { border-radius: 5px; }
+.win { background-color: #9fd3ff; border-radius: 2px; }
+.win2 { background-color: #444444; border-radius: 2px; }
+.dim { background-color: rgba(0, 0, 0, 0.65); }
+.zone1 { background-color: rgba(10, 132, 255, 0.25); }
+.zone2 { background-color: rgba(255, 255, 255, 0.08); }
+.htxt { position: absolute; color: #ffffff; text-align: center; }
+.small { font-size: 22px; }
+.mid { font-size: 34px; color: #ff453a; }
+.big { font-size: 60px; color: #ffd60a; }
+.rotA { transform: rotate(90deg); }
+.rotB { transform: rotate(-90deg); }
+.menu {
+  left: 0px; top: 0px; width: 212px; height: 520px;
+  background-color: #000000;
+  flex-direction: column; align-items: center; justify-content: center;
+}
+.mtitle { font-size: 44px; color: #0a84ff; }
+.mtitle2 { font-size: 36px; color: #ffd60a; margin-bottom: 8px; }
+.mtext { font-size: 22px; color: #ffffff; margin-bottom: 10px; }
+.mhint { font-size: 16px; color: #aaaaaa; }
+.msens { font-size: 14px; color: #666666; margin-top: 10px; }
+.btn {
+  width: 180px; height: 56px; margin-top: 16px;
+  border-radius: 28px; background-color: #0a84ff;
+  color: #ffffff; font-size: 24px;
+}
+.btn2 {
+  width: 180px; height: 44px; margin-top: 8px;
+  border-radius: 22px; background-color: #222222;
+  color: #ffffff; font-size: 16px;
+}
+</style>
+
+<script>
+import sensor from '@system.sensor'
+import storage from '@system.storage'
+import vibrator from '@system.vibrator'
+import brightness from '@system.brightness'
+
+const VW = 520
+const VH = 212
+const CW = 24
+const CH = 40
+const ROAD_L = 10
+const ROAD_R = 510
+const LANES = 5
+const LANE_W = 100
+const PY = VH - CH - 6
+const COLORS = ['#ff453a', '#30d158', '#ff9f0a', '#bf5af2', '#ffffff', '#64d2ff']
+
+const G = {
+  dist: 0, spd: 3, px: 0, obs: [], coins: [], next: 0, nextCoin: 0, bonus: 0,
+  fy: 0, by: 0, bs: 0, bn: 0, sensor: false,
+  touch: false, tx: 0, timer: null, cd: null
+}
+
+function clamp(v, a, b) { return v < a ? a : (v > b ? b : v) }
+
+function rect(o, ux, uy, w, h, W, H) {
+  if (o === 0) return { l: H - (uy + h), t: ux, w: h, h: w }
+  return { l: uy, t: W - (ux + w), w: h, h: w }
+}
+
+function point(o, ux, uy) {
+  if (o === 0) return { x: VH - uy, y: ux }
+  return { x: uy, y: VW - ux }
+}
+
+function laneX(i) { return ROAD_L + i * LANE_W + (LANE_W - CW) / 2 }
+
+function hit(ax, ay, aw, ah, bx, by, bw, bh) {
+  return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by
+}
+
+export default {
+  private: {
+    mode: 'menu',
+    orient: 0,
+    invert: false,
+    sensorOk: false,
+    count: 3,
+    score: 0,
+    best: 0,
+    rot: 'rotA',
+    player: { l: -100, t: 0, w: 0, h: 0 },
+    obs: [],
+    coinsArr: [],
+    dashes: [],
+    e1: { l: 0, t: 0, w: 0, h: 0 },
+    e2: { l: 0, t: 0, w: 0, h: 0 },
+    w1: { l: 0, t: 0, w: 0, h: 0 },
+    w2: { l: 0, t: 0, w: 0, h: 0 },
+    tScore: { l: 0, t: 0 }, tBest: { l: 0, t: 0 },
+    tTitle: { l: 0, t: 0 }, tRes: { l: 0, t: 0 }, tRec: { l: 0, t: 0 },
+    tAgain: { l: 0, t: 0 }, tMenu: { l: 0, t: 0 },
+    tCount: { l: 0, t: 0 }, tHint: { l: 0, t: 0 },
+    zAgain: { l: 0, t: 0, w: 0, h: 0 },
+    zMenu: { l: 0, t: 0, w: 0, h: 0 }
+  },
+
+  onInit() {
+    const self = this
+    storage.get({ key: 'best', success: function (d) { self.best = parseInt(d) || 0 } })
+    storage.get({ key: 'orient', success: function (d) { if (d === '1') { self.orient = 1; self.layout() } } })
+    storage.get({ key: 'invert', success: function (d) { if (d === '1') self.invert = true } })
+    try { brightness.setKeepScreenOn({ keepScreenOn: true }) } catch (e) {}
+    try {
+      sensor.subscribeAccelerometer({
+        interval: 'game',
+        callback: function (r) { self.onAcc(r) }
+      })
+    } catch (e) {}
+    this.layout()
+    this.resetGame()
+    this.render()
+  },
+
+  onDestroy() {
+    if (G.timer) clearInterval(G.timer)
+    if (G.cd) clearInterval(G.cd)
+    G.timer = null
+    G.cd = null
+    try { sensor.unsubscribeAccelerometer() } catch (e) {}
+    try { brightness.setKeepScreenOn({ keepScreenOn: false }) } catch (e) {}
+  },
+
+  onAcc(r) {
+    const g = Math.sqrt(r.x * r.x + r.y * r.y + r.z * r.z) || 1
+    const v = r.y / g
+    G.fy = G.fy * 0.7 + v * 0.3
+    if (!G.sensor) { G.sensor = true; this.sensorOk = true }
+    if (this.mode === 'count') { G.bs += G.fy; G.bn++ }
+  },
+
+  layout() {
+    const o = this.orient
+    this.rot = o === 0 ? 'rotA' : 'rotB'
+    this.e1 = rect(o, ROAD_L - 4, 0, 4, VH, VW, VH)
+    this.e2 = rect(o, ROAD_R, 0, 4, VH, VW, VH)
+    this.w1 = rect(o, 3, 8, CW - 6, 9, CW, CH)
+    this.w2 = rect(o, 4, CH - 9, CW - 8, 5, CW, CH)
+    const tp = function (ux, uy, tw, th) {
+      const p = point(o, ux, uy)
+      return { l: p.x - tw / 2, t: p.y - th / 2 }
+    }
+    this.tScore = tp(90, 18, 160, 30)
+    this.tBest = tp(430, 18, 160, 30)
+    this.tTitle = tp(260, 50, 240, 50)
+    this.tRes = tp(260, 98, 240, 36)
+    this.tRec = tp(260, 130, 240, 36)
+    this.tAgain = tp(130, 182, 200, 36)
+    this.tMenu = tp(390, 182, 200, 36)
+    this.tCount = tp(260, 90, 120, 80)
+    this.tHint = tp(260, 160, 300, 36)
+    this.zAgain = rect(o, 0, 0, 260, VH, VW, VH)
+    this.zMenu = rect(o, 260, 0, 260, VH, VW, VH)
+    this.render()
+  },
+
+  toggleOrient() {
+    this.orient = this.orient === 0 ? 1 : 0
+    storage.set({ key: 'orient', value: String(this.orient) })
+    this.layout()
+  },
+
+  toggleInv() {
+    this.invert = !this.invert
+    storage.set({ key: 'invert', value: this.invert ? '1' : '0' })
+  },
+
+  resetGame() {
+    G.dist = 0
+    G.spd = 3.2
+    G.px = laneX(2)
+    G.obs = []
+    G.coins = []
+    G.next = 60
+    G.nextCoin = 400
+    G.bonus = 0
+    G.touch = false
+    this.score = 0
+  },
+
+  start() {
+    if (G.timer) { clearInterval(G.timer); G.timer = null }
+    if (G.cd) { clearInterval(G.cd); G.cd = null }
+    this.resetGame()
+    this.render()
+    this.count = 3
+    G.bs = 0
+    G.bn = 0
+    this.mode = 'count'
+    const self = this
+    G.cd = setInterval(function () {
+      self.count = self.count - 1
+      if (self.count === 1) { G.bs = 0; G.bn = 0 }
+      if (self.count <= 0) {
+        clearInterval(G.cd)
+        G.cd = null
+        G.by = G.bn > 0 ? G.bs / G.bn : G.fy
+        self.mode = 'play'
+        G.timer = setInterval(function () { self.tick() }, 40)
+      }
+    }, 1000)
+  },
+
+  again() { this.start() },
+
+  toMenu() {
+    if (G.timer) { clearInterval(G.timer); G.timer = null }
+    this.mode = 'menu'
+  },
+
+  spawn() {
+    const free = []
+    const recent = {}
+    let recentCount = 0
+    for (let k = 0; k < G.obs.length; k++) {
+      const b = G.obs[k]
+      if (b.uy < 70 && !recent[b.lane]) { recent[b.lane] = true; recentCount++ }
+    }
+    for (let i = 0; i < LANES; i++) {
+      let busy = false
+      for (let k = 0; k < G.obs.length; k++) {
+        if (G.obs[k].lane === i && G.obs[k].uy < CH + 30) { busy = true; break }
+      }
+      if (!busy) free.push(i)
+    }
+    if (free.length === 0 || recentCount >= 3) return
+    let n = (G.dist > 3000 && Math.random() < 0.35) ? 2 : 1
+    if (recentCount + n > 3) n = 3 - recentCount
+    for (let j = 0; j < n && free.length > 0; j++) {
+      const idx = Math.floor(Math.random() * free.length)
+      const lane = free.splice(idx, 1)[0]
+      G.obs.push({
+        lane: lane, ux: laneX(lane), uy: -CH,
+        c: COLORS[Math.floor(Math.random() * COLORS.length)]
+      })
+    }
+  },
+
+  spawnCoin() {
+    const lane = Math.floor(Math.random() * LANES)
+    G.coins.push({ ux: ROAD_L + lane * LANE_W + LANE_W / 2 - 7, uy: -14 })
+  },
+
+  tick() {
+    if (this.mode !== 'play') return
+    G.spd = Math.min(3.2 + G.dist / 2500, 10)
+    G.dist += G.spd
+
+    if (G.touch) {
+      G.px += clamp(G.tx - CW / 2 - G.px, -12, 12)
+    } else if (G.sensor) {
+      let s = -(G.fy - G.by)
+      if (this.orient === 1) s = -s
+      if (this.invert) s = -s
+      if (Math.abs(s) < 0.04) s = 0
+      G.px += clamp(s * 24, -11, 11)
+    }
+    G.px = clamp(G.px, ROAD_L + 2, ROAD_R - CW - 2)
+
+    G.next -= G.spd
+    if (G.next <= 0) {
+      this.spawn()
+      G.next = 90 + Math.random() * 80 - Math.min(G.dist / 200, 40)
+    }
+    G.nextCoin -= G.spd
+    if (G.nextCoin <= 0) {
+      this.spawnCoin()
+      G.nextCoin = 300 + Math.random() * 300
+    }
+
+    const ov = G.spd * 0.6
+    const keep = []
+    for (let k = 0; k < G.obs.length; k++) {
+      const b = G.obs[k]
+      b.uy += ov
+      if (b.uy < VH + 5) keep.push(b)
+    }
+    G.obs = keep
+
+    const px = G.px + 3
+    const py = PY + 4
+    const pw = CW - 6
+    const ph = CH - 8
+    for (let k = 0; k < G.obs.length; k++) {
+      const b = G.obs[k]
+      if (hit(px, py, pw, ph, b.ux + 2, b.uy + 2, CW - 4, CH - 4)) {
+        this.crash()
+        return
+      }
+    }
+
+    const keepC = []
+    for (let k = 0; k < G.coins.length; k++) {
+      const c = G.coins[k]
+      c.uy += G.spd
+      if (hit(G.px, PY, CW, CH, c.ux, c.uy, 14, 14)) {
+        G.bonus += 25
+        try { vibrator.vibrate({ mode: 'short' }) } catch (e) {}
+      } else if (c.uy < VH + 5) {
+        keepC.push(c)
+      }
+    }
+    G.coins = keepC
+
+    this.score = Math.floor(G.dist / 15) + G.bonus
+    this.render()
+  },
+
+  crash() {
+    if (G.timer) { clearInterval(G.timer); G.timer = null }
+    try { vibrator.vibrate({ mode: 'long' }) } catch (e) {}
+    if (this.score > this.best) {
+      this.best = this.score
+      storage.set({ key: 'best', value: String(this.best) })
+    }
+    this.mode = 'over'
+  },
+
+  render() {
+    const o = this.orient
+    this.player = rect(o, G.px, PY, CW, CH, VW, VH)
+    const ob = []
+    for (let k = 0; k < G.obs.length; k++) {
+      const b = G.obs[k]
+      const r = rect(o, b.ux, b.uy, CW, CH, VW, VH)
+      r.c = b.c
+      ob.push(r)
+    }
+    this.obs = ob
+    const cs = []
+    for (let k = 0; k < G.coins.length; k++) {
+      const c = G.coins[k]
+      cs.push(rect(o, c.ux, c.uy, 14, 14, VW, VH))
+    }
+    this.coinsArr = cs
+    const ds = []
+    const off = G.dist % 80
+    for (let i = 1; i < LANES; i++) {
+      for (let j = 0; j < 4; j++) {
+        const uy = -80 + off + j * 80
+        if (uy > -36 && uy < VH) {
+          ds.push(rect(o, ROAD_L + LANE_W * i - 2, uy, 4, 36, VW, VH))
+        }
+      }
+    }
+    this.dashes = ds
+  },
+
+  touchY(e) {
+    let t = null
+    if (e && e.touches && e.touches.length) t = e.touches[0]
+    else if (e && e.changedTouches && e.changedTouches.length) t = e.changedTouches[0]
+    if (!t) return null
+    if (t.globalY !== undefined) return t.globalY
+    if (t.localY !== undefined) return t.localY
+    return null
+  },
+
+  tStart(e) {
+    if (this.mode !== 'play') return
+    const sy = this.touchY(e)
+    if (sy === null) return
+    G.touch = true
+    G.tx = this.orient === 0 ? sy : VW - sy
+  },
+
+  tMove(e) {
+    if (this.mode !== 'play') return
+    const sy = this.touchY(e)
+    if (sy === null) return
+    G.touch = true
+    G.tx = this.orient === 0 ? sy : VW - sy
+  },
+
+  tEnd() {
+    G.touch = false
+  }
+}
+</script>
