@@ -1,0 +1,70 @@
+# Збирає застосунки для браслета, які BandFace надсилає в jobs/.
+# Готовий файл: випуск «app-builds», ассет <id>.rpk; якщо збірка впала — <id>.log.txt.
+name: Build band app
+
+on:
+  push:
+    branches: [apps-build]
+    paths: ['jobs/**']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apps-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Build jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          gh release view app-builds >/dev/null 2>&1 || \
+            gh release create app-builds --target apps-build --prerelease \
+              --title "App builds" --notes "Застосунки для браслета, зібрані з BandFace"
+          if git cat-file -e "$BEFORE" 2>/dev/null; then range="$BEFORE..$GITHUB_SHA"; else range="$GITHUB_SHA~1..$GITHUB_SHA"; fi
+          for f in $(git diff --name-only --diff-filter=AM "$range" -- jobs/); do
+            case "$f" in *.txt|*.zip) ;; *) continue ;; esac
+            id=$(basename "$f"); id="${id%.*}"
+            echo "::group::$id"
+            rm -rf work
+            ok=0
+            if python3 prepare.py "$f" work > log.txt 2>&1; then
+              ln -s "$PWD/node_modules" work/node_modules
+              cp package.json work/
+              (cd work && npx aiot build --enable-jsc) >> log.txt 2>&1 || true
+              ls work/dist/*.rpk >/dev/null 2>&1 && ok=1
+            fi
+            sed -i 's/\x1b\[[0-9;]*m//g' log.txt
+            cat log.txt
+            if [ $ok = 1 ]; then
+              cp work/dist/*.rpk "$id.rpk"
+              gh release upload app-builds "$id.rpk" --clobber
+            else
+              cp log.txt "$id.log.txt"
+              gh release upload app-builds "$id.log.txt" --clobber
+            fi
+            echo "::endgroup::"
+          done
+
+      - name: Prune old builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view app-builds --json assets --jq '.assets | sort_by(.createdAt) | reverse | .[40:] | .[].name' |
+            while read -r name; do gh release delete-asset app-builds "$name" --yes; done

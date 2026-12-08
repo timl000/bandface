@@ -1,0 +1,7 @@
+{
+  "name": "band-app",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": { "build": "aiot build --enable-jsc" },
+  "devDependencies": { "aiot-toolkit": "2.0.5", "@aiot-toolkit/jsc": "^1.0.10" }
+}
