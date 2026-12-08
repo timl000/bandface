@@ -1,0 +1,417 @@
+=== manifest.json ===
+{
+  "package": "ua.timur.purkh",
+  "name": "Пурх",
+  "versionName": "1.0.0",
+  "versionCode": 1,
+  "minPlatformVersion": 1000,
+  "icon": "/common/logo.png",
+  "deviceTypeList": ["watch"],
+  "features": [
+    { "name": "system.router" },
+    { "name": "system.storage" },
+    { "name": "system.vibrator" }
+  ],
+  "config": {
+    "logLevel": "log",
+    "designWidth": 212
+  },
+  "router": {
+    "entry": "pages/index",
+    "pages": {
+      "pages/index": { "component": "index" }
+    }
+  }
+}
+=== app.ux ===
+<script>
+export default {
+  onCreate() {},
+  onDestroy() {}
+}
+</script>
+=== pages/index/index.ux ===
+<template>
+  <div class="root" onswipe="onSwipe" ontouchstart="onTouchStart" ontouchmove="onTouchMove" ontouchend="onTouchEnd">
+    <div class="sky"></div>
+
+    <div for="{{pipes}}" class="pipe" style="left: {{$item.x}}px; top: 0px; height: {{$item.top}}px"></div>
+    <div for="{{pipes}}" class="pipe" style="left: {{$item.x}}px; top: {{$item.top + gap}}px; height: {{fieldH - $item.top - gap}}px"></div>
+
+    <div class="ground"></div>
+
+    <div class="bird" style="left: {{birdX}}px; top: {{birdY}}px">
+      <div class="wing" style="top: {{wingUp ? 3 : 9}}px"></div>
+      <div class="eye"><div class="pupil"></div></div>
+      <div class="beak"></div>
+    </div>
+
+    <text class="score" if="{{state === 'play'}}">{{score}}</text>
+
+    <div class="panel" if="{{state !== 'play'}}">
+      <text class="title">{{state === 'over' ? 'Гра закінчена' : 'Пурх'}}</text>
+      <text class="big" if="{{state === 'over'}}">{{score}}</text>
+      <text class="line">Рекорд: {{best}}</text>
+      <text class="line">Тап — змах крилами</text>
+      <text class="line">Свайп вправо — вихід</text>
+      <div class="exitBtn" onclick="exitGame">
+        <text class="exitText">Вийти</text>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+import router from '@system.router'
+import storage from '@system.storage'
+import vibrator from '@system.vibrator'
+
+const W = 212
+const BIRD_W = 26
+const BIRD_H = 20
+const PIPE_W = 38
+const GRAVITY = 0.42
+const FLAP = -6.2
+const SPEED = 2.1
+const SPACING = 128
+const SWIPE_MIN = 45
+
+export default {
+  private: {
+    fieldH: 480,
+    gap: 120,
+    birdX: 52,
+    birdY: 220,
+    wingUp: false,
+    pipes: [],
+    score: 0,
+    best: 0,
+    state: 'ready'
+  },
+
+  onInit() {
+    this.vy = 0
+    this.frame = 0
+    this.overAt = 0
+    this.exiting = false
+    this.touchX = null
+    this.touchY = null
+    try {
+      storage.get({
+        key: 'best',
+        success: (v) => {
+          this.best = parseInt(v, 10) || 0
+        }
+      })
+    } catch (e) {}
+    this.reset()
+  },
+
+  onShow() {
+    this.startLoop()
+  },
+
+  onHide() {
+    this.stopLoop()
+  },
+
+  onDestroy() {
+    this.stopLoop()
+  },
+
+  startLoop() {
+    if (!this.timer) {
+      this.timer = setInterval(() => {
+        this.tick()
+      }, 33)
+    }
+  },
+
+  stopLoop() {
+    if (this.timer) {
+      clearInterval(this.timer)
+      this.timer = null
+    }
+  },
+
+  reset() {
+    this.vy = 0
+    this.birdY = Math.round(this.fieldH / 2 - BIRD_H)
+    this.score = 0
+    const list = []
+    for (let i = 0; i < 3; i++) {
+      list.push({ x: W + 40 + i * SPACING, top: this.randTop(), passed: false })
+    }
+    this.pipes = list
+  },
+
+  randTop() {
+    const min = 40
+    const max = this.fieldH - this.gap - 40
+    return Math.round(min + Math.random() * (max - min))
+  },
+
+  flap() {
+    if (this.exiting) return
+    if (this.state === 'ready') {
+      this.state = 'play'
+      this.vy = FLAP
+      return
+    }
+    if (this.state === 'over') {
+      if (Date.now() - this.overAt < 600) return
+      this.reset()
+      this.state = 'play'
+      this.vy = FLAP
+      return
+    }
+    this.vy = FLAP
+  },
+
+  tick() {
+    this.frame++
+    if (this.frame % 4 === 0) this.wingUp = !this.wingUp
+
+    if (this.state === 'ready') {
+      this.birdY = Math.round(this.fieldH / 2 - BIRD_H + Math.sin(this.frame / 8) * 6)
+      return
+    }
+    if (this.state !== 'play') return
+
+    this.vy += GRAVITY
+    let y = this.birdY + this.vy
+    if (y < 0) {
+      y = 0
+      this.vy = 0
+    }
+    this.birdY = Math.round(y)
+
+    const list = this.pipes.slice()
+    let maxX = 0
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].x > maxX) maxX = list[i].x
+    }
+    for (let i = 0; i < list.length; i++) {
+      const p = { x: list[i].x - SPEED, top: list[i].top, passed: list[i].passed }
+      if (p.x < -PIPE_W) {
+        p.x = maxX + SPACING - SPEED
+        p.top = this.randTop()
+        p.passed = false
+      }
+      if (!p.passed && p.x + PIPE_W < this.birdX) {
+        p.passed = true
+        this.score = this.score + 1
+      }
+      list[i] = p
+    }
+    this.pipes = list
+
+    if (this.birdY + BIRD_H >= this.fieldH || this.hitPipe()) this.gameOver()
+  },
+
+  hitPipe() {
+    const bx1 = this.birdX + 3
+    const bx2 = this.birdX + BIRD_W - 3
+    const by1 = this.birdY + 3
+    const by2 = this.birdY + BIRD_H - 3
+    for (let i = 0; i < this.pipes.length; i++) {
+      const p = this.pipes[i]
+      if (bx2 > p.x && bx1 < p.x + PIPE_W) {
+        if (by1 < p.top || by2 > p.top + this.gap) return true
+      }
+    }
+    return false
+  },
+
+  gameOver() {
+    this.state = 'over'
+    this.overAt = Date.now()
+    try {
+      vibrator.vibrate({ mode: 'short' })
+    } catch (e) {}
+    if (this.score > this.best) {
+      this.best = this.score
+      try {
+        storage.set({ key: 'best', value: String(this.best) })
+      } catch (e) {}
+    }
+  },
+
+  getX(t) {
+    return t.clientX !== undefined ? t.clientX : t.offsetX
+  },
+
+  getY(t) {
+    return t.clientY !== undefined ? t.clientY : t.offsetY
+  },
+
+  onTouchStart(e) {
+    const t = e && e.touches && e.touches[0]
+    this.touchX = t ? this.getX(t) : null
+    this.touchY = t ? this.getY(t) : null
+    this.flap()
+  },
+
+  onTouchMove(e) {
+    const t = e && e.touches && e.touches[0]
+    if (!t || this.touchX === null) return
+    const dx = this.getX(t) - this.touchX
+    const dy = Math.abs(this.getY(t) - this.touchY)
+    if (dx > SWIPE_MIN && dx > dy) this.exitGame()
+  },
+
+  onTouchEnd(e) {
+    const t = e && e.changedTouches && e.changedTouches[0]
+    if (t && this.touchX !== null) {
+      const dx = this.getX(t) - this.touchX
+      const dy = Math.abs(this.getY(t) - this.touchY)
+      if (dx > SWIPE_MIN && dx > dy) this.exitGame()
+    }
+    this.touchX = null
+    this.touchY = null
+  },
+
+  onSwipe(e) {
+    if (e && e.direction === 'right') this.exitGame()
+  },
+
+  exitGame() {
+    if (this.exiting) return
+    this.exiting = true
+    this.stopLoop()
+    try {
+      this.$app.exit()
+      return
+    } catch (e) {}
+    try {
+      router.back()
+    } catch (e) {}
+  }
+}
+</script>
+
+<style>
+.root {
+  width: 212px;
+  height: 520px;
+  background-color: #000000;
+}
+.sky {
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  width: 212px;
+  height: 480px;
+  background-color: #6cc4ea;
+}
+.pipe {
+  position: absolute;
+  width: 38px;
+  background-color: #3c9a4f;
+  border-color: #1f5a2c;
+  border-width: 2px;
+}
+.ground {
+  position: absolute;
+  left: 0px;
+  top: 480px;
+  width: 212px;
+  height: 40px;
+  background-color: #c98d4a;
+  border-top-width: 4px;
+  border-color: #6dbd45;
+}
+.bird {
+  position: absolute;
+  width: 26px;
+  height: 20px;
+  border-radius: 10px;
+  background-color: #ff8a3d;
+}
+.wing {
+  position: absolute;
+  left: 3px;
+  width: 11px;
+  height: 7px;
+  border-radius: 4px;
+  background-color: #ffd23f;
+}
+.eye {
+  position: absolute;
+  left: 14px;
+  top: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background-color: #ffffff;
+}
+.pupil {
+  position: absolute;
+  left: 4px;
+  top: 2px;
+  width: 3px;
+  height: 4px;
+  border-radius: 2px;
+  background-color: #000000;
+}
+.beak {
+  position: absolute;
+  left: 22px;
+  top: 9px;
+  width: 8px;
+  height: 5px;
+  border-radius: 2px;
+  background-color: #e5484d;
+}
+.score {
+  position: absolute;
+  left: 0px;
+  top: 46px;
+  width: 212px;
+  text-align: center;
+  font-size: 40px;
+  font-weight: bold;
+  color: #ffffff;
+}
+.panel {
+  position: absolute;
+  left: 16px;
+  top: 120px;
+  width: 180px;
+  padding: 14px;
+  border-radius: 20px;
+  background-color: rgba(0, 0, 0, 0.6);
+  flex-direction: column;
+  align-items: center;
+}
+.title {
+  font-size: 24px;
+  font-weight: bold;
+  color: #ffd23f;
+}
+.big {
+  font-size: 46px;
+  font-weight: bold;
+  color: #ffffff;
+}
+.line {
+  font-size: 15px;
+  color: #ffffff;
+  margin-top: 4px;
+  text-align: center;
+}
+.exitBtn {
+  margin-top: 12px;
+  width: 130px;
+  height: 44px;
+  border-radius: 22px;
+  background-color: #e5484d;
+  justify-content: center;
+  align-items: center;
+}
+.exitText {
+  font-size: 18px;
+  font-weight: bold;
+  color: #ffffff;
+}
+</style>
