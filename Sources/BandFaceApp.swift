@@ -18,6 +18,7 @@ struct BandFaceApp: App {
         WindowGroup {
             ContentView()
                 .environmentObject(ble)
+                .onAppear { BridgeService.shared.attach(ble) }
         }
     }
 }

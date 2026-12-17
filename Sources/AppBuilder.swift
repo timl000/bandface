@@ -114,6 +114,11 @@ struct AppBuilder {
     Екран 212×520 пікселів, вертикальний, фон чорний. Керування — дотики (onclick, ontouchstart, ontouchmove, ontouchend) і свайпи; кнопок немає, свайп вправо закриває застосунок.
     Формат файлів .ux як у Vela/quickapp: <template> (div, text, image, stack, list, input type=button, progress…), <style> (CSS-підмножина, лише flex і position: absolute, розміри в px) і <script> (export default { private: {…}, onInit(), методи }). Без зовнішніх бібліотек, без npm.
     Доступні модулі: @system.router, @system.storage, @system.vibrator, @system.brightness, @system.prompt, @system.sensor, @system.battery, @system.device. Кожен використаний модуль додай у manifest.json → features.
+    Дані з телефону (інтернету на браслеті немає): модуль @system.interconnect, BandFace відповідає на запити.
+    import interconnect from '@system.interconnect'; var c = interconnect.instance(); c.onmessage = function (e) { /* e.data — JSON-текст */ }; c.send({ data: { id: 1, get: 'light' } })
+    Запити: {id, get:'light'} — графік світла {region, group, upd, note, days:[{d:'2026-12-17', off:[[початок, кінець, 1 немає | 2 можливо]]}]} (хвилини від півночі); {id, get:'alert'} — тривога {region, on, since, upd, all}; {id, get:'url', url:'https://…', pick:'шлях.0.у.json'} або re:'регулярний вираз' замість pick — довільний сайт; {id, put:'назва', value:…} — зберегти дані на телефоні.
+    Відповідь: {id, ok:1, data} або {id, ok:0, err}. Довга приходить шматками {id, i, n, d}: склей усі d за порядком i і зроби JSON.parse. Слати запит після onopen або коли getReadyState поверне status 1; став тайм-аут 15 с і зберігай останню відповідь у @system.storage.
+    Якщо тривога не оновилася, показуй «немає даних», а не «тихо».
     Таймери: setInterval / setTimeout. Анімацію роби зміною стилів через дані (наприклад, style="left: {{x}}px").
 
     ВІДДАЙ ВЕСЬ ПРОЄКТ ОДНИМ ТЕКСТОВИМ БЛОКОМ, де кожен файл починається рядком

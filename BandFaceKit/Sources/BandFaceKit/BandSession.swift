@@ -28,6 +28,8 @@ public actor BandSession {
         /// на телефоні (Mi Fitness): відповідь на сесію, якої ми не запитували, або підтвердження
         /// кадру, якого ми не надсилали. На встановлення не впливає.
         public var onOtherApp: (@Sendable (String) -> Void)?
+        /// Команди, які браслет надіслав сам (ніхто на них не чекав), — для моста із застосунками.
+        public var onCommand: (@Sendable (Command) -> Void)?
         public var sessionCloseTimeout: Duration = .seconds(1)
         public var commandTimeout: Duration = .seconds(10)
         /// Журнал. Ключі й вміст команд автентифікації в нього не потрапляють.
@@ -272,6 +274,13 @@ public actor BandSession {
         return try await request(body, timeout: timeout) { $0.type == type && $0.subtype == subtype }
     }
 
+    /// Надсилає зашифровану команду, на яку браслет не відповідає.
+    public func send(_ body: [UInt8]) async throws {
+        guard state == .authenticated, let keys else { throw BandError.notAuthenticated }
+        log("→ cmd \((try? Command(body: body))?.name ?? "?") \(body.count) B")
+        try await writeData(DataPacket(channel: .protobuf, opcode: .encrypted, body: keys.encryptCommand(body)))
+    }
+
     private func sendRegistered(id: UUID, body: [UInt8], encrypted: Bool, timeout: Duration, redactLog: Bool) async {
         guard waiters[id] != nil else { return }
         let header = (try? Command(body: body))?.name ?? "?"
@@ -464,6 +473,7 @@ public actor BandSession {
             entry.value.continuation.resume(returning: command)
             return
         }
+        configuration.onCommand?(command)
         unsolicitedSeen.insert(command.name)
         lastUnsolicited[command.name] = command
         if command.type == Command.Kind.watchface && command.subtype == 5 {

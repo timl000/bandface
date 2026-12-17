@@ -121,13 +121,16 @@ final class FaceInstaller {
     }
 
     /// Сесія з параметрами Mi Fitness; підписує обробники даних і розриву з'єднання.
-    private func makeSession() -> BandSession {
+    private func makeSession(onCommand: (@Sendable (Command) -> Void)? = nil,
+                             onOtherApp: (@Sendable () -> Void)? = nil) -> BandSession {
         let ble = self.ble
         var configuration = BandSession.Configuration()
         if UserDefaults.standard.bool(forKey: "verboseLog") {
             configuration.log = { text in DispatchQueue.main.async { ble.debug(text) } }
         }
+        configuration.onCommand = onCommand
         configuration.onOtherApp = { _ in
+            onOtherApp?()
             DispatchQueue.main.async { ble.addLog(String(localized: "Mi Fitness почав синхронізацію з пристроєм")) }
         }
         configuration.openParameters = [
@@ -176,11 +179,43 @@ final class FaceInstaller {
         authKey: [UInt8],
         _ body: (WatchfaceInstaller, BandSession, [UInt8]) async throws -> T
     ) async throws -> T {
+        // Сесія з браслетом одна: міст поступається і продовжує, коли операція завершиться
+        await BridgeService.shared.hold()
+        defer { BridgeService.shared.release() }
+        return try await runSession(authKey: authKey, session: makeSession(), body)
+    }
+
+    /// Довга сесія моста: відкрити, автентифікуватися і тримати, поки `body` не завершиться.
+    func runBridge(
+        authKey: [UInt8],
+        onCommand: @escaping @Sendable (Command) -> Void,
+        onOtherApp: @escaping @Sendable () -> Void,
+        _ body: (BandSession) async throws -> Void
+    ) async throws {
+        try await runSession(authKey: authKey, session: makeSession(onCommand: onCommand, onOtherApp: onOtherApp)) { face, session, key in
+            do {
+                try await session.open()
+                try await session.authenticate(authKey: key, phoneInfo: face.phoneInfo)
+                for command in face.commandsAfterAuth {
+                    _ = try? await session.command(command, timeout: .seconds(3))
+                }
+                try await body(session)
+                await session.close()
+            } catch {
+                await session.close()
+                throw error
+            }
+        }
+    }
+
+    private func runSession<T>(
+        authKey: [UInt8], session: BandSession,
+        _ body: (WatchfaceInstaller, BandSession, [UInt8]) async throws -> T
+    ) async throws -> T {
         guard ble.connectedID != nil else { throw BandError.notConnected }
         guard ble.hasBandCharacteristics else { throw BandError.characteristicNotFound }
         guard authKey.count == 16 else { throw BandError.invalidAuthKey }
         let ble = self.ble
-        let session = makeSession()
         defer {
             ble.onData = nil
             ble.onDisconnect = nil

@@ -5,7 +5,7 @@ import BandFaceKit
 
 struct ContentView: View {
     enum Tab: Hashable { case faces, store, editor, settings }
-    enum SettingsRoute: Hashable { case key, log, apps }
+    enum SettingsRoute: Hashable { case key, log, apps, bridge }
 
     @EnvironmentObject var ble: BLEManager
 
@@ -154,8 +154,8 @@ struct ContentView: View {
             if ready && (tab == .store || tab == .editor) { Task { await syncDeviceFaces() } }
         }
         .onChange(of: scenePhase) { phase in
-            // Відпускаємо браслет, щоб він вільно працював з Mi Fitness
-            if phase == .background && !busy && (ble.connectedID != nil || ble.isConnecting) {
+            // Відпускаємо браслет, щоб він вільно працював з Mi Fitness (якщо не ввімкнено міст: йому потрібен зв'язок)
+            if phase == .background && !busy && !BridgeService.shared.enabled && (ble.connectedID != nil || ble.isConnecting) {
                 ble.disconnect(byUser: false)
             }
             // Повернулися в застосунок — знову підключаємося до запам'ятованого браслета
@@ -253,6 +253,9 @@ struct ContentView: View {
                     NavigationLink(value: SettingsRoute.apps) {
                         SettingsLabel("Застосунки", tile: .apps)
                     }
+                    NavigationLink(value: SettingsRoute.bridge) {
+                        SettingsLabel("Дані для застосунків", tile: .apps)
+                    }
                     NavigationLink(value: SettingsRoute.log) {
                         SettingsLabel("Журнал", tile: .log)
                     }
@@ -301,6 +304,8 @@ struct ContentView: View {
                         .navigationBarTitleDisplayMode(.inline)
                 case .apps:
                     AppsView(authKey: authKey)
+                case .bridge:
+                    BridgeView(keyValid: keyValid)
                 case .log:
                     Form {
                         logSection

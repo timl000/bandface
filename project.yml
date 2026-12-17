@@ -35,6 +35,8 @@ targets:
         NSBluetoothAlwaysUsageDescription: "Bluetooth потрібен, щоб знайти пристрій Xiaomi та встановити циферблат."
         # «Зберегти зображення» для знімка циферблата
         NSPhotoLibraryAddUsageDescription: "Щоб зберегти знімок циферблата у Фото."
+        # Міст для застосунків на браслеті: запит з браслета будить BandFace у фоні
+        UIBackgroundModes: [bluetooth-central]
         UILaunchScreen: {}
         # Лише звільнене шифрування (HTTPS, стандартний AES для зв'язку з браслетом) — App Store не питає щоразу
         ITSAppUsesNonExemptEncryption: false

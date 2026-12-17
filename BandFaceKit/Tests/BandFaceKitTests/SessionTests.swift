@@ -23,6 +23,15 @@ final class MockBand: BandTransport, @unchecked Sendable {
     private(set) var commandsReceived: [String] = []
     private(set) var phoneSequences: [UInt8] = []
     var installStatus: UInt64 = 0
+    private(set) var appCommands: [Command] = []
+
+    /// Браслет сам надсилає команду (як застосунок через interconnect).
+    func push(_ body: [UInt8]) {
+        let out = lock.withLock { emit(body) }
+        for bytes in out { session?.receive(Data(bytes)) }
+    }
+
+    func appCommandsSnapshot() -> [Command] { lock.withLock { appCommands } }
 
     init(authKey: [UInt8]) { self.authKey = authKey }
 
@@ -67,6 +76,7 @@ final class MockBand: BandTransport, @unchecked Sendable {
                 : packet.body
             let command = try! Command(body: body)
             commandsReceived.append(command.name)
+            if command.type == Command.Kind.thirdpartyApp { appCommands.append(command) }
             return reply(to: command).flatMap { emit($0) }
         }
     }
